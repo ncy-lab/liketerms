@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>同類項：星際特攻 (V19)</title>
+    <style>
+        /* --- 1. 全局美化 --- */
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #2b32b2, #141e30);
+            font-family: 'Segoe UI', 'Roboto', sans-serif;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        canvas { display: block; }
+        
+        body::before {
+            content: "";
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-image: 
+                linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+            background-size: 50px 50px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* --- 2. 介面層 (UI) --- */
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 10;
+        }
+
+        .top-bar {
+            padding: 20px;
+            display: flex; justify-content: space-between; align-items: center;
+            color: #fff; font-weight: 800; font-size: 24px;
+            text-shadow: 0 0 10px rgba(72, 219, 251, 0.8);
+            background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);
+        }
+
+        #combo-display {
+            position: absolute; top: 70px; left: 20px;
+            font-size: 28px; color: #f1c40f; font-weight: 900;
+            text-shadow: 2px 2px 0 #000; transition: transform 0.1s;
+            font-style: italic;
+        }
+        .combo-pop { transform: scale(1.3); color: #fff !important; }
+
+        #timer-container {
+            position: absolute; top: 60px; left: 50%;
+            transform: translateX(-50%);
+            width: 300px; height: 16px;
+            background: rgba(0,0,0,0.5);
+            border-radius: 10px; border: 2px solid rgba(255,255,255,0.2);
+            overflow: hidden; box-shadow: 0 0 15px rgba(0,0,0,0.5);
+        }
+        #timer-bar {
+            width: 100%; height: 100%;
+            background: linear-gradient(90deg, #badc58, #6ab04c);
+            transition: width 0.1s linear;
+        }
+        #timer-text {
+            position: absolute; top: 80px; left: 50%;
+            transform: translateX(-50%);
+            color: #badc58; font-size: 16px; font-weight: bold; text-shadow: 0 0 5px black;
+            white-space: nowrap;
+        }
+
+        /* --- 3. 虛擬按鍵 --- */
+        #mobile-controls {
+            position: absolute; bottom: 20px; left: 0; width: 100%; height: 120px;
+            pointer-events: none; z-index: 100; display: flex;
+            justify-content: space-between; padding: 0 20px; box-sizing: border-box;
+        }
+        .control-group { pointer-events: auto; display: flex; gap: 20px; align-items: center; }
+        .game-btn {
+            width: 80px; height: 80px; border-radius: 50%;
+            background: rgba(255, 255, 255, 0.15); border: 2px solid rgba(255, 255, 255, 0.3);
+            color: white; font-size: 30px; display: flex; justify-content: center; align-items: center;
+            backdrop-filter: blur(4px); touch-action: manipulation; transition: 0.1s;
+        }
+        .game-btn:active, .game-btn.active { background: rgba(72, 219, 251, 0.5); transform: scale(0.95); }
+        #btn-fire { width: 100px; height: 100px; background: rgba(255, 46, 99, 0.2); font-size: 40px; }
+
+        /* --- 4. 彈窗與選單 --- */
+        .screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(20, 20, 30, 0.95); backdrop-filter: blur(10px);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: white; z-index: 20;
+        }
+        .hidden { display: none !important; }
+        h1 { font-size: 48px; color: #48dbfb; margin-bottom: 10px; text-shadow: 0 0 20px rgba(72, 219, 251, 0.6); }
+        .menu-btn {
+            padding: 15px 50px; font-size: 24px; font-weight: bold;
+            color: #1e272e; background: linear-gradient(to bottom, #48dbfb, #0abde3);
+            border: none; border-radius: 50px; cursor: pointer; margin: 15px;
+            box-shadow: 0 6px 0 #0984e3; transition: 0.1s;
+        }
+        .menu-btn:active { transform: translateY(6px); box-shadow: 0 0 0 #0984e3; }
+        input { padding: 15px; font-size: 24px; border-radius: 15px; border: 3px solid #48dbfb; background: rgba(0,0,0,0.5); color: white; text-align: center; margin-bottom: 20px; }
+
+        /* --- 5. 特效 --- */
+        #notification {
+            position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 45px; color: #f1c40f; font-weight: 900;
+            text-shadow: 0 0 20px rgba(241, 196, 15, 0.8);
+            opacity: 0; transition: opacity 0.3s; text-align: center; pointer-events: none; z-index: 15;
+        }
+        #flash-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: white; opacity: 0; pointer-events: none; z-index: 100;
+        }
+        #damage-overlay, #heal-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 5;
+        }
+        #damage-overlay { background: radial-gradient(circle, transparent 50%, rgba(255, 0, 0, 0.4) 100%); }
+        #heal-overlay { background: radial-gradient(circle, transparent 50%, rgba(46, 204, 113, 0.4) 100%); }
+
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+    <div id="damage-overlay"></div>
+    <div id="heal-overlay"></div>
+    <div id="flash-overlay"></div>
+
+    <div id="ui-layer">
+        <div class="top-bar">
+            <span id="scoreDisplay">SCORE: 0</span>
+            <span id="livesDisplay">❤️❤️❤️❤️❤️</span>
+        </div>
+        <div id="combo-display">COMBO: 0</div>
+        
+        <div id="timer-container"><div id="timer-bar"></div></div>
+        <div id="timer-text">🔥 目標每 15 秒更換一次 🔥</div>
+        <div id="notification">READY?</div>
+
+        <div id="mobile-controls">
+            <div class="control-group">
+                <div class="game-btn" id="btn-left">◀</div>
+                <div class="game-btn" id="btn-right">▶</div>
+            </div>
+            <div class="control-group">
+                <div class="game-btn" id="btn-fire">🔥</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="start-screen" class="screen">
+        <h1>同類項：星際特攻</h1>
+        <p><b>⭐ 任務簡報 ⭐</b><br>1. 射擊與三角形目標相同的「同類項」<br>2. 更換目標時，敵機會被強制清除</p>
+        <button class="menu-btn" onclick="startGame()">啟動引擎</button>
+        <button class="menu-btn" style="background:#777; box-shadow:0 6px 0 #444;" onclick="requestLeaderboardAccess()">英雄榜</button>
+    </div>
+
+    <div id="password-screen" class="screen hidden">
+        <h1>🔒 導師解鎖</h1>
+        <input type="password" id="admin-password" placeholder="Passcode">
+        <button class="menu-btn" onclick="checkPassword()">解鎖</button>
+        <button class="menu-btn" style="background:#777;" onclick="goHome()">返回</button>
+    </div>
+
+    <div id="input-screen" class="screen hidden">
+        <h1>任務結束</h1>
+        <p>最終積分: <span id="input-score" style="color:#48dbfb; font-size: 40px;">0</span></p>
+        <input type="text" id="playerName" placeholder="輸入名字" maxlength="12">
+        <button class="menu-btn" onclick="submitScore()">上傳紀錄</button>
+    </div>
+
+    <div id="leaderboard-screen" class="screen hidden">
+        <h1>🏆 星際英雄榜 🏆</h1>
+        <div class="table-container" style="background:rgba(255,255,255,0.1); padding:20px; border-radius:20px;">
+            <table id="leaderboard-table" style="width:300px; border-collapse:collapse;"></table>
+        </div>
+        <button class="menu-btn" onclick="goHome()">返回基地</button>
+    </div>
+
+    <div id="game-over-screen" class="screen hidden">
+        <h1>戰機損毀</h1>
+        <p>最終積分：<span id="final-score" style="color:#e74c3c;">0</span></p>
+        <button class="menu-btn" onclick="startGame()">重新出擊</button>
+        <button class="menu-btn" style="background:#777;" onclick="goHome()">主選單</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let gameState = 'START'; 
+        let score = 0, lives = 5, combo = 0, frameCount = 0;
+        let lastTargetChangeTime = 0, targetChangeCount = 0, currentRoundID = 0;
+        let isSafePeriod = false; // 是否處於換題清場後的「安全時間」
+        
+        const TARGET_CHANGE_INTERVAL = 15000; 
+        const ADMIN_PASSWORD = "28587002"; 
+
+        let isLeftPressed = false, isRightPressed = false;
+        let enemies = [], particles = [], bullets = [];
+
+        const player = { x: 0, y: 0, color: '#48dbfb', targetTerm: { display: 'x' } };
+        const superscripts = { '0': '⁰', '1': '', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+
+        // --- 核心邏輯 ---
+        function changeTarget(isFirst = false) {
+            if (!isFirst) {
+                // 1. 執行清場特效
+                isSafePeriod = true;
+                triggerFlash();
+                clearAllEnemies();
+            }
+
+            // 2. 切換目標文字
+            player.targetTerm = generateTarget(targetChangeCount);
+            lastTargetChangeTime = Date.now();
+            targetChangeCount++;
+            currentRoundID++;
+
+            // 3. 顯示新目標通知
+            const notif = document.getElementById('notification');
+            notif.innerHTML = `<span style="font-size:20px; color:#fff;">NEXT TARGET</span><br>${player.targetTerm.display}`;
+            notif.style.opacity = 1;
+
+            // 4. 延遲 1.5 秒後才恢復出怪
+            setTimeout(() => {
+                notif.style.opacity = 0;
+                isSafePeriod = false;
+            }, 1500);
+        }
+
+        function clearAllEnemies() {
+            // 將所有現有敵人變成粒子特效
+            enemies.forEach(e => {
+                createExplosion(e.x, e.y, "#fff", 15);
+            });
+            enemies = [];
+            bullets = []; // 同時清空子彈，讓畫面乾淨
+        }
+
+        function triggerFlash() {
+            const flash = document.getElementById('flash-overlay');
+            flash.style.opacity = 0.5;
+            setTimeout(() => flash.style.opacity = 0, 100);
+        }
+
+        // --- 數學與生成 (延用 V18 邏輯) ---
+        function generateTarget(count) {
+            let text = '';
+            if (count === 0) text = ['x', 'y', 'a', 'b'][Math.floor(Math.random() * 4)];
+            else if (count === 1) text = ['xy', 'ab', 'mn'][Math.floor(Math.random() * 3)];
+            else {
+                const v = [['x', 'y'], ['a', 'b']][Math.floor(Math.random() * 2)];
+                const e1 = Math.floor(Math.random() * 3) + 1;
+                const e2 = Math.floor(Math.random() * 3) + 1;
+                text = v[0] + (e1 > 1 ? superscripts[e1] : '') + v[1] + (e2 > 1 ? superscripts[e2] : '');
+            }
+            return { display: text };
+        }
+
+        function spawnEnemy() {
+            if (isSafePeriod) return; // 安全時間不出怪
+
+            const isCorrect = Math.random() < 0.5;
+            let text = "";
+            let coeff = Math.floor(Math.random() * 10) + 1;
+            if (Math.random() > 0.5) coeff = -coeff;
+            let coeffStr = coeff === 1 ? "" : (coeff === -1 ? "-" : coeff);
+
+            if (isCorrect) {
+                text = coeffStr + player.targetTerm.display;
+            } else {
+                text = coeffStr + (player.targetTerm.display.includes('x') ? 'y' : 'x');
+            }
+
+            enemies.push({
+                x: Math.random() * (canvas.width - 100) + 50,
+                y: -50,
+                speed: 1.2 + Math.random() * 0.5,
+                text: text,
+                isCorrect: isCorrect,
+                radius: 45,
+                roundID: currentRoundID
+            });
+        }
+
+        // --- 遊戲循環 ---
+        function gameLoop() {
+            if (gameState !== 'PLAYING') return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            frameCount++;
+
+            const now = Date.now();
+            let timeSinceChange = now - lastTargetChangeTime;
+            if (timeSinceChange >= TARGET_CHANGE_INTERVAL) changeTarget();
+
+            let percentLeft = 100 - (timeSinceChange / TARGET_CHANGE_INTERVAL * 100);
+            document.getElementById('timer-bar').style.width = Math.max(0, percentLeft) + "%";
+
+            updatePlayer();
+            updateEnemies();
+            updateBullets();
+            updateParticles();
+
+            if (frameCount % 80 === 0) spawnEnemy();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function updatePlayer() {
+            if (isLeftPressed) player.x -= 7;
+            if (isRightPressed) player.x += 7;
+            if (player.x < 50) player.x = 50;
+            if (player.x > canvas.width - 50) player.x = canvas.width - 50;
+
+            // 繪製戰機
+            ctx.fillStyle = player.color;
+            ctx.beginPath();
+            ctx.moveTo(player.x, player.y - 60);
+            ctx.lineTo(player.x - 50, player.y + 40);
+            ctx.lineTo(player.x + 50, player.y + 40);
+            ctx.fill();
+
+            // 戰機上的目標
+            ctx.fillStyle = "#000";
+            ctx.font = "bold 28px Arial";
+            ctx.textAlign = "center";
+            ctx.fillText(player.targetTerm.display, player.x, player.y + 15);
+        }
+
+        function updateEnemies() {
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                let e = enemies[i];
+                e.y += e.speed;
+
+                ctx.fillStyle = "rgba(0,0,0,0.5)";
+                ctx.strokeStyle = "#48dbfb";
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = "#fff";
+                ctx.font = "bold 24px Arial";
+                ctx.fillText(e.text, e.x, e.y + 8);
+
+                // 碰撞檢測
+                for (let j = bullets.length - 1; j >= 0; j--) {
+                    let b = bullets[j];
+                    if (Math.hypot(b.x - e.x, b.y - e.y) < e.radius + 8) {
+                        bullets.splice(j, 1);
+                        handleHit(e, i);
+                        break;
+                    }
+                }
+
+                if (e && e.y > canvas.height) {
+                    if (e.isCorrect && e.roundID === currentRoundID) {
+                        lives--;
+                        updateUI();
+                        triggerDamageEffect();
+                    }
+                    enemies.splice(i, 1);
+                }
+            }
+            if (lives <= 0) gameOver();
+        }
+
+        function handleHit(enemy, index) {
+            let isHitCorrect = (enemy.text.replace(/[^a-z⁰¹²³⁴⁵⁶⁷⁸⁹]/g, '') === player.targetTerm.display);
+            createExplosion(enemy.x, enemy.y, isHitCorrect ? "#48dbfb" : "#e74c3c");
+            
+            if (isHitCorrect) {
+                score += 10;
+                combo++;
+                if (combo % 10 === 0 && lives < 5) { lives++; triggerHealEffect(); }
+            } else {
+                lives--;
+                combo = 0;
+                triggerDamageEffect();
+            }
+            enemies.splice(index, 1);
+            updateUI();
+        }
+
+        function shoot() {
+            if (gameState === 'PLAYING' && bullets.length < 10) {
+                bullets.push({ x: player.x, y: player.y - 60, speed: 15 });
+            }
+        }
+
+        function updateBullets() {
+            ctx.fillStyle = "#f1c40f";
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                bullets[i].y -= bullets[i].speed;
+                ctx.beginPath();
+                ctx.arc(bullets[i].x, bullets[i].y, 6, 0, Math.PI*2);
+                ctx.fill();
+                if (bullets[i].y < 0) bullets.splice(i, 1);
+            }
+        }
+
+        function createExplosion(x, y, color, count = 10) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x, y: y,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1.0, color: color
+                });
+            }
+        }
+
+        function updateParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx; p.y += p.vy;
+                p.life -= 0.05;
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI*2); ctx.fill();
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        // --- UI 操作 ---
+        function startGame() {
+            score = 0; lives = 5; combo = 0; enemies = []; bullets = []; particles = [];
+            targetChangeCount = 0;
+            document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+            gameState = 'PLAYING';
+            updateUI();
+            changeTarget(true);
+            gameLoop();
+        }
+
+        function updateUI() {
+            document.getElementById('scoreDisplay').innerText = "SCORE: " + score;
+            document.getElementById('livesDisplay').innerText = "❤️".repeat(lives);
+            document.getElementById('combo-display').innerText = "COMBO: " + combo;
+        }
+
+        function triggerDamageEffect() {
+            document.getElementById('damage-overlay').style.opacity = 0.5;
+            setTimeout(() => document.getElementById('damage-overlay').style.opacity = 0, 200);
+        }
+        function triggerHealEffect() {
+            document.getElementById('heal-overlay').style.opacity = 0.5;
+            setTimeout(() => document.getElementById('heal-overlay').style.opacity = 0, 500);
+        }
+
+        function gameOver() {
+            gameState = 'GAMEOVER';
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('game-over-screen').classList.remove('hidden');
+        }
+
+        function goHome() {
+            gameState = 'START';
+            document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+            document.getElementById('start-screen').classList.remove('hidden');
+        }
+
+        // --- 初始化 ---
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            player.x = canvas.width / 2;
+            player.y = canvas.height - 150;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // 控制器綁定
+        const addControl = (id, press, release) => {
+            const el = document.getElementById(id);
+            el.addEventListener('touchstart', (e) => { e.preventDefault(); press(); el.classList.add('active'); });
+            el.addEventListener('touchend', (e) => { e.preventDefault(); release(); el.classList.remove('active'); });
+            el.addEventListener('mousedown', (e) => { e.preventDefault(); press(); el.classList.add('active'); });
+            el.addEventListener('mouseup', (e) => { e.preventDefault(); release(); el.classList.remove('active'); });
+        };
+        addControl('btn-left', () => isLeftPressed = true, () => isLeftPressed = false);
+        addControl('btn-right', () => isRightPressed = true, () => isRightPressed = false);
+        addControl('btn-fire', shoot, () => {});
+
+        // 密碼與排行榜 (簡化示範，邏輯同 V18)
+        function requestLeaderboardAccess() {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('password-screen').classList.remove('hidden');
+        }
+        function checkPassword() {
+            if (document.getElementById('admin-password').value === ADMIN_PASSWORD) {
+                document.getElementById('password-screen').classList.add('hidden');
+                document.getElementById('leaderboard-screen').classList.remove('hidden');
+            } else {
+                alert("密碼錯誤");
+            }
+        }
+    </script>
+</body>
+</html>
